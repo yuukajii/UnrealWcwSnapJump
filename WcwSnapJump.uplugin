@@ -1,9 +1,9 @@
 {
 	"FileVersion": 3,
-	"Version": 4,
-	"VersionName": "0.2.2",
+	"Version": 5,
+	"VersionName": "0.3.0",
 	"FriendlyName": "Wcw Snap Jump",
-	"Description": "Visual scene snapshot & instant jump debug system with Editor Redmine ticket integration, UEDPIE path normalization, and StreamLevel auto-restoration. Embeds transform, level, stats, GPU load, and custom game/event/cutscene state into lightweight PNG screenshots for QA sharing, Redmine issue creation, Editor inspection, and Runtime/Console jump.",
+	"Description": "Visual scene snapshot & instant jump debug system with Standalone HTML Telemetry Catalog, 127.0.0.1 Instant-ACK Editor Jump Bridge, Editor Redmine ticket integration, UEDPIE path normalization, and StreamLevel auto-restoration. Embeds transform, level, stats, GPU load, and custom game/event/cutscene state into lightweight PNG screenshots for QA sharing, post-run HTML triage, Redmine issue creation, Editor inspection, and Runtime/Console jump.",
 	"Category": "Extension",
 	"CreatedBy": "WinterCrownWORKS",
 	"CreatedByURL": "https://winter-crown-works.com",

@@ -787,3 +787,21 @@ void UWcwSnapJumpHandler::GatherIssueTrackerCustomFields_Implementation(
 {
 	// Default: no-op. Override in Title C++ or Blueprint subclass to map SnapData.CustomTitleTags to Redmine Custom Field names or IDs.
 }
+
+bool UWcwSnapJumpHandler::CanExecuteEditorViewportJump_Implementation(
+	const FWcwSnapJumpData& SnapData,
+	FString& OutRejectReason)
+{
+	const FString CandidateLevel = !SnapData.LevelPackageName.IsEmpty()
+		? SnapData.LevelPackageName
+		: SnapData.LevelName;
+	const FString Normalized = UWcwSnapJumpLibrary::NormalizeLevelPackagePath(CandidateLevel);
+	if (Normalized.IsEmpty() || UWcwSnapJumpLibrary::IsTransientStreamingLevelPackage(Normalized))
+	{
+		OutRejectReason = TEXT("Snapshot level path is empty or transient; active PIE session is required.");
+		return false;
+	}
+
+	OutRejectReason.Reset();
+	return true;
+}

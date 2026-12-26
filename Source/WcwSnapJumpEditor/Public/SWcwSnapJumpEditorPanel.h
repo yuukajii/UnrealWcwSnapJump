@@ -70,6 +70,8 @@ private:
 	FReply OnRefreshClicked();
 	FReply OnMoveEditorCameraClicked();
 	FReply OnSyncToDefaultDataTableClicked();
+	FReply OnExportHtmlReportClicked();
+	FReply OnOpenHtmlBridgeSettingsClicked();
 	FReply OnOpenRedmineProjectSettingsClicked();
 
 	// --- Redmine Integration UI & Actions ---

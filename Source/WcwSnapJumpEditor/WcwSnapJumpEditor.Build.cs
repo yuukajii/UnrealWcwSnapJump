@@ -37,8 +37,11 @@ public class WcwSnapJumpEditor : ModuleRules
 				"DesktopPlatform",
 				"AssetTools",
 				"AssetRegistry",
+				"Projects",
 				"ImageWrapper",
 				"HTTP",
+				"Sockets",
+				"Networking",
 				"Json",
 				"JsonUtilities"
 			}

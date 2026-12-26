@@ -231,6 +231,90 @@ bool UWcwSnapJumpLibrary::DoesStreamingLevelMatchPackage(const ULevelStreaming* 
 	return false;
 }
 
+bool UWcwSnapJumpLibrary::ResolveSnapshotFilePath(const FString& InFileNameOrPath, FString& OutResolvedPath)
+{
+	OutResolvedPath.Reset();
+	FString Candidate = InFileNameOrPath.TrimStartAndEnd();
+	Candidate.TrimQuotesInline();
+	if (Candidate.IsEmpty())
+	{
+		return false;
+	}
+
+	IFileManager& FM = IFileManager::Get();
+	if (!FPaths::IsRelative(Candidate) && FM.FileExists(*Candidate))
+	{
+		OutResolvedPath = Candidate;
+		return true;
+	}
+
+	const FString PrimaryDir = UWcwSnapJumpSettings::GetResolvedScreenshotDirectory();
+	const FString PrimaryPath = PrimaryDir / Candidate;
+	if (FM.FileExists(*PrimaryPath))
+	{
+		OutResolvedPath = PrimaryPath;
+		return true;
+	}
+
+#if PLATFORM_DESKTOP || WITH_EDITOR
+	const FString ProjRelPath = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir(), Candidate);
+	if (FM.FileExists(*ProjRelPath))
+	{
+		OutResolvedPath = ProjRelPath;
+		return true;
+	}
+
+	const FString CleanName = FPaths::GetCleanFilename(Candidate);
+	if (!CleanName.IsEmpty())
+	{
+		TArray<FString> CandidateNames;
+		CandidateNames.Add(CleanName);
+		if (FPaths::GetExtension(CleanName).IsEmpty())
+		{
+			CandidateNames.Add(CleanName + TEXT(".png"));
+		}
+
+		const UWcwSnapJumpSettings* Settings = GetDefault<UWcwSnapJumpSettings>();
+		const FString RelDir = (Settings && !Settings->SaveDirectoryRelative.IsEmpty())
+			? Settings->SaveDirectoryRelative
+			: TEXT("WcwSnapJump");
+
+		const FString ScreenshotsRoot = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Screenshots"));
+		TArray<FString> PlatformSubdirs;
+		FM.FindFiles(PlatformSubdirs, *(ScreenshotsRoot / TEXT("*")), false, true);
+
+		for (const FString& NameTry : CandidateNames)
+		{
+			const FString DirectPrimary = PrimaryDir / NameTry;
+			if (FM.FileExists(*DirectPrimary))
+			{
+				OutResolvedPath = DirectPrimary;
+				return true;
+			}
+
+			for (const FString& PlatDir : PlatformSubdirs)
+			{
+				const FString CrossPlatPath = ScreenshotsRoot / PlatDir / RelDir / NameTry;
+				if (FM.FileExists(*CrossPlatPath))
+				{
+					OutResolvedPath = CrossPlatPath;
+					return true;
+				}
+			}
+
+			const FString LegacyPath = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / RelDir / NameTry);
+			if (FM.FileExists(*LegacyPath))
+			{
+				OutResolvedPath = LegacyPath;
+				return true;
+			}
+		}
+	}
+#endif
+
+	return false;
+}
+
 bool UWcwSnapJumpLibrary::ReadSnapDataFromPngFile(const FString& PngFilePath, FWcwSnapJumpData& OutSnapData)
 {
 	return FWcwSnapJumpSerializer::ReadMetaFromFile(PngFilePath, OutSnapData);
@@ -501,4 +585,14 @@ void UWcwSnapJumpLibrary::GatherIssueTrackerCustomFields(const FWcwSnapJumpData&
 	{
 		Handler->GatherIssueTrackerCustomFields(SnapData, InOutCustomFields);
 	}
+}
+
+bool UWcwSnapJumpLibrary::CanExecuteEditorViewportJump(const FWcwSnapJumpData& SnapData, FString& OutRejectReason)
+{
+	OutRejectReason.Reset();
+	if (UWcwSnapJumpHandler* Handler = WcwSnapJumpInternal::ResolveFormattingHandler())
+	{
+		return Handler->CanExecuteEditorViewportJump(SnapData, OutRejectReason);
+	}
+	return true;
 }

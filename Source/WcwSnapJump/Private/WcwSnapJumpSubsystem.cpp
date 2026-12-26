@@ -6,6 +6,7 @@
 #include "WcwSnapJumpSettings.h"
 #include "WcwSnapJumpSerializer.h"
 #include "WcwSnapJumpHandler.h"
+#include "WcwSnapJumpLibrary.h"
 #include "WcwSnapJumpBrowserWidget.h"
 #include "Engine/Engine.h"
 #include "Engine/Console.h"
@@ -218,10 +219,14 @@ static FAutoConsoleCommandWithWorldAndArgs GCmdWcwSnapJumpJumpFile(
 			return;
 		}
 
-		FString TargetPath = Args[0];
-		if (FPaths::IsRelative(TargetPath))
+		FString RawArg = FString::Join(Args, TEXT(" ")).TrimStartAndEnd();
+		RawArg.TrimQuotesInline();
+		FString TargetPath;
+		if (!UWcwSnapJumpLibrary::ResolveSnapshotFilePath(RawArg, TargetPath))
 		{
-			TargetPath = UWcwSnapJumpSettings::GetResolvedScreenshotDirectory() / TargetPath;
+			TargetPath = FPaths::IsRelative(RawArg)
+				? (UWcwSnapJumpSettings::GetResolvedScreenshotDirectory() / RawArg)
+				: RawArg;
 		}
 
 		FWcwSnapJumpData SnapData;

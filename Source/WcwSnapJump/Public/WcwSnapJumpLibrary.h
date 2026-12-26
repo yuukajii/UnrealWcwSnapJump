@@ -61,6 +61,13 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Wcw|SnapJump|Level")
 	static bool DoesStreamingLevelMatchPackage(const ULevelStreaming* StreamingLevel, const FString& TargetLevelOrPackage);
 
+	/**
+	 * Resolve a snapshot PNG filename or relative path to an existing file on disk across
+	 * ScreenShotDir/WcwSnapJump, Saved/Screenshots/<Platform>/WcwSnapJump, and legacy Saved/WcwSnapJump (v0.3.0+).
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Wcw|SnapJump")
+	static bool ResolveSnapshotFilePath(const FString& InFileNameOrPath, FString& OutResolvedPath);
+
 	/** Read embedded FWcwSnapJumpData directly from a PNG file on disk (without decoding image pixels). */
 	UFUNCTION(BlueprintCallable, Category = "Wcw|SnapJump")
 	static bool ReadSnapDataFromPngFile(const FString& PngFilePath, FWcwSnapJumpData& OutSnapData);
@@ -69,7 +76,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Wcw|SnapJump")
 	static UTexture2D* LoadSnapThumbnailAndData(const FString& PngFilePath, FWcwSnapJumpData& OutSnapData, bool& bOutMetaValid);
 
-	/** Scan Saved/WcwSnapJump (or a custom directory) and return all PNG files containing WcwSnapJump metadata. */
+	/** Scan Saved/Screenshots/<Platform>/WcwSnapJump (and legacy Saved/WcwSnapJump) and return all PNG files containing WcwSnapJump metadata. */
 	UFUNCTION(BlueprintCallable, Category = "Wcw|SnapJump")
 	static TArray<FWcwSnapJumpData> ScanSnapDirectory(const FString& OptionalDirectoryPath = TEXT(""));
 
@@ -112,4 +119,8 @@ public:
 	/** Invoke CustomJumpHandlerClass::GatherIssueTrackerCustomFields to collect Title-specific Redmine custom fields. */
 	UFUNCTION(BlueprintCallable, Category = "Wcw|SnapJump|IssueTracker")
 	static void GatherIssueTrackerCustomFields(const FWcwSnapJumpData& SnapData, UPARAM(ref) TMap<FString, FString>& InOutCustomFields);
+
+	/** Invoke CustomJumpHandlerClass::CanExecuteEditorViewportJump to check if non-PIE Editor viewport jump is allowed for this snapshot (v0.3.0+). */
+	UFUNCTION(BlueprintCallable, Category = "Wcw|SnapJump|Editor")
+	static bool CanExecuteEditorViewportJump(const FWcwSnapJumpData& SnapData, FString& OutRejectReason);
 };

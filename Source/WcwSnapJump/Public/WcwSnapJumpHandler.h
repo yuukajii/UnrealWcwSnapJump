@@ -9,7 +9,7 @@
 #include "WcwSnapJumpHandler.generated.h"
 
 /**
- * Unified Title Customization Handler for WcwSnapJump (Metadata Collection, UI Formatting, Level Loading, StreamLevel Restoration, Post-Jump Setup & Issue Tracker Overrides).
+ * Unified Title Customization Handler for WcwSnapJump (Metadata Collection, UI Formatting, Level Loading, StreamLevel Restoration, Post-Jump Setup, Issue Tracker & Editor Jump Overrides).
  *
  * Inherit from this class in C++ or Blueprint and assign it to:
  *   Project Settings -> Extension -> Wcw Snap Jump -> CustomJumpHandlerClass
@@ -35,6 +35,8 @@
  *       - GatherIssueTrackerPresetSelection  : Auto-select Tracker, Category, Assignee, or Parent Issue ID in the Editor UI per snapshot.
  *       - GatherIssueTrackerIssueFields      : Inject standard Redmine `issue` fields (e.g. "priority_id", "fixed_version_id", "is_private").
  *       - GatherIssueTrackerCustomFields     : Populate Redmine `custom_fields` (Field Name or Numeric ID -> Value) dynamically from `SnapData`.
+ *   [5] Non-PIE Editor Viewport Jump Qualification (v0.3.0+, zero Runtime UnrealEd dependency):
+ *       - CanExecuteEditorViewportJump       : Return false (+ reason) when a Title's custom stage loader requires an active PIE session instead of opening `.umap` directly in non-PIE Editor.
  */
 UCLASS(Blueprintable, BlueprintType)
 class WCWSNAPJUMP_API UWcwSnapJumpHandler : public UObject
@@ -210,4 +212,18 @@ public:
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Wcw|SnapJump|IssueTracker")
 	void GatherIssueTrackerCustomFields(const FWcwSnapJumpData& SnapData, UPARAM(ref) TMap<FString, FString>& InOutCustomFields);
 	virtual void GatherIssueTrackerCustomFields_Implementation(const FWcwSnapJumpData& SnapData, TMap<FString, FString>& InOutCustomFields);
+
+	// =========================================================================
+	// [5] Non-PIE Editor Viewport Jump Qualification (HTML Bridge & Viewer, v0.3.0+)
+	// =========================================================================
+
+	/**
+	 * Evaluated before executing a direct non-PIE Editor viewport jump (from the HTML Catalog bridge or Wcw SnapJump Viewer).
+	 * When PIE IS running, jumps are routed to `UWcwSnapJumpSubsystem` (`ExecuteJump`) and this check is bypassed.
+	 * Override to return false (and fill `OutRejectReason`) if your Title stores logical stage IDs or dynamic boot shells
+	 * that cannot be opened safely as standalone `.umap` packages in non-PIE Editor mode.
+	 */
+	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Wcw|SnapJump|Editor")
+	bool CanExecuteEditorViewportJump(const FWcwSnapJumpData& SnapData, FString& OutRejectReason);
+	virtual bool CanExecuteEditorViewportJump_Implementation(const FWcwSnapJumpData& SnapData, FString& OutRejectReason);
 };

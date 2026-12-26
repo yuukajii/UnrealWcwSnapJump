@@ -6,6 +6,12 @@
 #include "WcwSnapJumpLibrary.h"
 #include "WcwSnapJumpSettings.h"
 #include "WcwSnapJumpRedmineSettings.h"
+#include "WcwSnapJumpEditorModule.h"
+#include "WcwSnapJumpEditorSettings.h"
+#include "WcwSnapJumpEditorBridge.h"
+#include "WcwSnapJumpHtmlExporter.h"
+#include "Framework/Notifications/NotificationManager.h"
+#include "Widgets/Notifications/SNotificationList.h"
 #include "Editor.h"
 #include "EditorLevelUtils.h"
 #include "Engine/LevelStreaming.h"
@@ -406,43 +412,79 @@ void SWcwSnapJumpEditorPanel::Construct(const FArguments& InArgs)
 		SNew(SVerticalBox)
 		+ SVerticalBox::Slot()
 		.AutoHeight()
-		.Padding(8.0f)
+		.Padding(8.0f, 8.0f, 8.0f, 6.0f)
 		[
-			SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot()
-			.AutoWidth()
-			.Padding(0.0f, 0.0f, 6.0f, 0.0f)
+			SNew(SWrapBox)
+			.UseAllottedSize(true)
+			.InnerSlotPadding(FVector2D(6.0f, 4.0f))
+			+ SWrapBox::Slot()
+			.VAlign(VAlign_Center)
 			[
 				SNew(SButton)
-				.Text(LOCTEXT("RefreshBtn", "Refresh Snapshot List"))
+				.Text(LOCTEXT("RefreshBtn", "Refresh"))
+				.ToolTipText(LOCTEXT("RefreshBtnTooltip", "Rescan snapshot PNG/JSON files from Saved/Screenshots/<Platform>/WcwSnapJump/."))
 				.OnClicked(this, &SWcwSnapJumpEditorPanel::OnRefreshClicked)
 			]
-			+ SHorizontalBox::Slot()
-			.AutoWidth()
-			.Padding(0.0f, 0.0f, 6.0f, 0.0f)
+			+ SWrapBox::Slot()
+			.VAlign(VAlign_Center)
 			[
 				SNew(SButton)
-				.Text(LOCTEXT("MoveCamBtn", "Jump / Move Camera to Selected"))
+				.Text(LOCTEXT("MoveCamBtn", "Jump to Selected"))
+				.ToolTipText(LOCTEXT("MoveCamBtnTooltip", "Jump active PIE session or move Editor Perspective camera to the selected snapshot."))
 				.OnClicked(this, &SWcwSnapJumpEditorPanel::OnMoveEditorCameraClicked)
 			]
-			+ SHorizontalBox::Slot()
-			.AutoWidth()
-			.Padding(0.0f, 0.0f, 6.0f, 0.0f)
+			+ SWrapBox::Slot()
+			.VAlign(VAlign_Center)
 			[
 				SNew(SButton)
 				.ToolTipText(LOCTEXT("SyncTableTooltip", "Imports PNGs as UTexture2D assets, populates the DataTable, saves DefaultSnapJumpDataTable to DefaultGame.ini, and registers the folder in DirectoriesToAlwaysCook."))
-				.Text(LOCTEXT("SyncTableBtn", "Import Textures & Build DataTable (For Package)"))
+				.Text(LOCTEXT("SyncTableBtn", "Build DataTable (For Package)"))
 				.OnClicked(this, &SWcwSnapJumpEditorPanel::OnSyncToDefaultDataTableClicked)
 			]
-			+ SHorizontalBox::Slot()
-			.FillWidth(1.0f)
-			[
-				SNullWidget::NullWidget
-			]
-			+ SHorizontalBox::Slot()
-			.AutoWidth()
+			+ SWrapBox::Slot()
 			.VAlign(VAlign_Center)
-			.Padding(8.0f, 0.0f, 8.0f, 0.0f)
+			[
+				SNew(SButton)
+				.ToolTipText(LOCTEXT("ExportHtmlTooltip", "Exports a standalone, server-free HTML Telemetry Catalog (Saved/WcwSnapJumpReport/index.html) with sorting, GPU pass filtering, 2-shot Before/After diff, and 1-click 127.0.0.1 Editor Jump."))
+				.Text(LOCTEXT("ExportHtmlBtn", "Export HTML Report"))
+				.OnClicked(this, &SWcwSnapJumpEditorPanel::OnExportHtmlReportClicked)
+			]
+			+ SWrapBox::Slot()
+			.VAlign(VAlign_Center)
+			.Padding(4.0f, 0.0f, 0.0f, 0.0f)
+			[
+				SNew(STextBlock)
+				.Text_Lambda([]()
+				{
+					const FWcwSnapJumpEditorModule* Mod = FWcwSnapJumpEditorModule::GetPtr();
+					const FWcwSnapJumpEditorBridge* Bridge = Mod ? Mod->GetEditorBridge() : nullptr;
+					if (Bridge && Bridge->IsListening())
+					{
+						return FText::FromString(FString::Printf(TEXT("Bridge: :%d"), Bridge->GetBoundPort()));
+					}
+					return LOCTEXT("BridgeInactiveLabel", "Bridge: Off");
+				})
+				.ToolTipText(LOCTEXT("BridgePortTooltip", "127.0.0.1 Loopback Instant-ACK HTML Jump Bridge port"))
+				.ColorAndOpacity_Lambda([]()
+				{
+					const FWcwSnapJumpEditorModule* Mod = FWcwSnapJumpEditorModule::GetPtr();
+					const FWcwSnapJumpEditorBridge* Bridge = Mod ? Mod->GetEditorBridge() : nullptr;
+					return (Bridge && Bridge->IsListening())
+						? FSlateColor(FLinearColor(0.32f, 0.82f, 0.96f))
+						: FSlateColor(FLinearColor(0.55f, 0.55f, 0.55f));
+				})
+			]
+			+ SWrapBox::Slot()
+			.VAlign(VAlign_Center)
+			[
+				SNew(SButton)
+				.Text(LOCTEXT("HtmlBridgeSettingsBtn", "HTML Settings..."))
+				.ToolTipText(LOCTEXT("HtmlBridgeSettingsTooltip", "Open Project Settings -> Extension -> Wcw Snap Jump (HTML)"))
+				.OnClicked(this, &SWcwSnapJumpEditorPanel::OnOpenHtmlBridgeSettingsClicked)
+			]
+			+ SWrapBox::Slot()
+			.VAlign(VAlign_Center)
+			.Padding(6.0f, 0.0f, 0.0f, 0.0f)
 			[
 				SNew(STextBlock)
 				.Visibility_Lambda([]()
@@ -456,15 +498,15 @@ void SWcwSnapJumpEditorPanel::Construct(const FArguments& InArgs)
 					const UWcwSnapJumpRedmineUserSettings* U = GetDefault<UWcwSnapJumpRedmineUserSettings>();
 					if (!S || S->GetNormalizedBaseUrl().IsEmpty() || S->ProjectIdentifier.TrimStartAndEnd().IsEmpty())
 					{
-						return LOCTEXT("RedmineUnconfigured", "Redmine: URL/Project Unset");
+						return LOCTEXT("RedmineUnconfigured", "Redmine: Unset");
 					}
 					if (!U || U->ApiAccessKey.TrimStartAndEnd().IsEmpty())
 					{
-						return LOCTEXT("RedmineNoKey", "Redmine: API Key Unset");
+						return LOCTEXT("RedmineNoKey", "Redmine: No Key");
 					}
 					if (bIsRedmineConnected)
 					{
-						return FText::FromString(FString::Printf(TEXT("Redmine Connected: %s"), *ConnectedUserSummary));
+						return FText::FromString(FString::Printf(TEXT("Redmine: %s"), *ConnectedUserSummary));
 					}
 					return LOCTEXT("RedmineStandby", "Redmine: Standby");
 				})
@@ -477,8 +519,8 @@ void SWcwSnapJumpEditorPanel::Construct(const FArguments& InArgs)
 					return FSlateColor(FLinearColor(0.95f, 0.72f, 0.25f));
 				})
 			]
-			+ SHorizontalBox::Slot()
-			.AutoWidth()
+			+ SWrapBox::Slot()
+			.VAlign(VAlign_Center)
 			[
 				SNew(SButton)
 				.Visibility_Lambda([]()
@@ -2447,77 +2489,22 @@ void SWcwSnapJumpEditorPanel::ExecuteJumpForItem(const TSharedPtr<FWcwSnapJumpEd
 		ListViewWidget->SetSelection(Item);
 	}
 
-	if (GEditor && GEditor->PlayWorld)
+	FString JumpMessage;
+	const EWcwSnapJumpBridgeRoute Route = FWcwSnapJumpEditorBridge::ExecuteEditorOrPieJump(
+		Item->SnapData,
+		nullptr,
+		/*bBringEditorToFront=*/false,
+		JumpMessage);
+
+	if (Route == EWcwSnapJumpBridgeRoute::RequiresPie && !JumpMessage.IsEmpty())
 	{
-		UWcwSnapJumpLibrary::JumpToSnapData(GEditor->PlayWorld, Item->SnapData, true, true);
-		return;
-	}
-
-	if (GEditor)
-	{
-		const FWcwSnapJumpData& Snap = Item->SnapData;
-		const UWcwSnapJumpSettings* Settings = GetDefault<UWcwSnapJumpSettings>();
-		if (Settings && Settings->bAutoRestoreStreamingLevels && Settings->bAutoShowStreamingLevelsInEditorJump)
+		FNotificationInfo Info(FText::FromString(JumpMessage));
+		Info.ExpireDuration = 4.0f;
+		Info.bFireAndForget = true;
+		TSharedPtr<SNotificationItem> Note = FSlateNotificationManager::Get().AddNotification(Info);
+		if (Note.IsValid())
 		{
-			if (UWorld* EditorWorld = GEditor->GetEditorWorldContext().World())
-			{
-				TArray<FString> TargetPackages = Snap.LoadedStreamingLevels;
-				if (!Snap.LevelPackageName.IsEmpty())
-				{
-					TargetPackages.AddUnique(Snap.LevelPackageName);
-				}
-				else if (!Snap.LevelName.IsEmpty())
-				{
-					TargetPackages.AddUnique(Snap.LevelName);
-				}
-
-				TArray<ULevel*> LevelsToShow;
-				TArray<bool> VisibilityFlags;
-				for (ULevelStreaming* StreamingLevel : EditorWorld->GetStreamingLevels())
-				{
-					ULevel* LoadedSubLevel = StreamingLevel ? StreamingLevel->GetLoadedLevel() : nullptr;
-					if (!LoadedSubLevel || LoadedSubLevel->bIsVisible)
-					{
-						continue;
-					}
-					for (const FString& TargetPkg : TargetPackages)
-					{
-						if (UWcwSnapJumpLibrary::DoesStreamingLevelMatchPackage(StreamingLevel, TargetPkg))
-						{
-							LevelsToShow.Add(LoadedSubLevel);
-							VisibilityFlags.Add(true);
-							break;
-						}
-					}
-				}
-
-				if (LevelsToShow.Num() > 0)
-				{
-					UEditorLevelUtils::SetLevelsVisibility(
-						LevelsToShow,
-						VisibilityFlags,
-						true,
-						ELevelVisibilityDirtyMode::DontModify);
-				}
-			}
-		}
-
-		for (FLevelEditorViewportClient* LevelVC : GEditor->GetLevelViewportClients())
-		{
-			if (LevelVC && LevelVC->IsPerspective())
-			{
-				const FVector TargetPos = !Snap.CameraLocation.IsNearlyZero()
-					? Snap.CameraLocation
-					: Snap.CharacterLocation;
-				const FRotator TargetRot = !Snap.CameraRotation.IsNearlyZero()
-					? Snap.CameraRotation
-					: Snap.CharacterRotation;
-
-				LevelVC->SetViewLocation(TargetPos);
-				LevelVC->SetViewRotation(TargetRot);
-				LevelVC->Invalidate();
-				break;
-			}
+			Note->SetCompletionState(SNotificationItem::CS_Pending);
 		}
 	}
 }
@@ -2548,6 +2535,14 @@ FReply SWcwSnapJumpEditorPanel::OnRefreshClicked()
 		}
 
 		SnapshotItems.Add(RowItem);
+	}
+
+	if (const FWcwSnapJumpEditorModule* Mod = FWcwSnapJumpEditorModule::GetPtr())
+	{
+		if (FWcwSnapJumpEditorBridge* Bridge = Mod->GetEditorBridge())
+		{
+			Bridge->InvalidateSnapshotCache();
+		}
 	}
 
 	if (ListViewWidget.IsValid())
@@ -2780,6 +2775,98 @@ FReply SWcwSnapJumpEditorPanel::OnSyncToDefaultDataTableClicked()
 	UE_LOG(LogWcwSnapJump, Log, TEXT("Imported & saved %d snapshot textures into '%s' and saved DataTable '%s' to disk."),
 		ImportedCount, *CustomScreenShotFolder, *TablePackageName);
 
+	if (const FWcwSnapJumpEditorModule* Mod = FWcwSnapJumpEditorModule::GetPtr())
+	{
+		if (FWcwSnapJumpEditorBridge* Bridge = Mod->GetEditorBridge())
+		{
+			Bridge->InvalidateSnapshotCache();
+		}
+	}
+
+	const UWcwSnapJumpEditorSettings* EditorSettings = GetDefault<UWcwSnapJumpEditorSettings>();
+	if (!EditorSettings || EditorSettings->bExportHtmlOnDataTableBuild)
+	{
+		TArray<FWcwSnapJumpData> CurrentSnaps;
+		CurrentSnaps.Reserve(SnapshotItems.Num());
+		for (const TSharedPtr<FWcwSnapJumpEditorRowItem>& Item : SnapshotItems)
+		{
+			if (Item.IsValid())
+			{
+				CurrentSnaps.Add(Item->SnapData);
+			}
+		}
+
+		const bool bAutoOpen = (EditorSettings && EditorSettings->bAutoOpenHtmlOnDataTableBuild);
+		const FWcwSnapJumpHtmlExportResult HtmlRes = FWcwSnapJumpHtmlExporter::ExportFromCurrentProjectState(
+			&CurrentSnaps,
+			TEXT("DataTableBuild"),
+			TablePackageName,
+			bAutoOpen);
+
+		if (HtmlRes.bSuccess)
+		{
+			FNotificationInfo Info(FText::FromString(FString::Printf(
+				TEXT("Built DataTable (%d rows) & updated HTML Catalog (%s)"),
+				ImportedCount,
+				*FPaths::GetCleanFilename(HtmlRes.HtmlFilePath))));
+			Info.ExpireDuration = 4.0f;
+			Info.bFireAndForget = true;
+			TSharedPtr<SNotificationItem> Note = FSlateNotificationManager::Get().AddNotification(Info);
+			if (Note.IsValid())
+			{
+				Note->SetCompletionState(SNotificationItem::CS_Success);
+			}
+		}
+	}
+
+	return FReply::Handled();
+}
+
+FReply SWcwSnapJumpEditorPanel::OnExportHtmlReportClicked()
+{
+	TArray<FWcwSnapJumpData> CurrentSnaps;
+	CurrentSnaps.Reserve(SnapshotItems.Num());
+	for (const TSharedPtr<FWcwSnapJumpEditorRowItem>& Item : SnapshotItems)
+	{
+		if (Item.IsValid())
+		{
+			CurrentSnaps.Add(Item->SnapData);
+		}
+	}
+
+	const FWcwSnapJumpHtmlExportResult HtmlRes = FWcwSnapJumpHtmlExporter::ExportFromCurrentProjectState(
+		CurrentSnaps.Num() > 0 ? &CurrentSnaps : nullptr,
+		TEXT("ManualExport"),
+		FString(),
+		/*bOpenBrowser=*/true);
+
+	FNotificationInfo Info(FText::FromString(
+		HtmlRes.bSuccess
+			? FString::Printf(TEXT("Exported WcwSnapJump HTML Catalog (%d snapshots)"), HtmlRes.ExportedSnapshotCount)
+			: FString::Printf(TEXT("HTML Export Failed: %s"), *HtmlRes.ErrorMessage)));
+	Info.ExpireDuration = 4.0f;
+	Info.bFireAndForget = true;
+	TSharedPtr<SNotificationItem> Note = FSlateNotificationManager::Get().AddNotification(Info);
+	if (Note.IsValid())
+	{
+		Note->SetCompletionState(HtmlRes.bSuccess ? SNotificationItem::CS_Success : SNotificationItem::CS_Fail);
+	}
+
+	return FReply::Handled();
+}
+
+FReply SWcwSnapJumpEditorPanel::OnOpenHtmlBridgeSettingsClicked()
+{
+	if (ISettingsModule* SettingsModule = FModuleManager::GetModulePtr<ISettingsModule>("Settings"))
+	{
+		if (const UWcwSnapJumpEditorSettings* EditorSettings = GetDefault<UWcwSnapJumpEditorSettings>())
+		{
+			SettingsModule->ShowViewer(
+				EditorSettings->GetContainerName(),
+				EditorSettings->GetCategoryName(),
+				EditorSettings->GetSectionName());
+		}
+	}
 	return FReply::Handled();
 }
 
